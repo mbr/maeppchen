@@ -226,7 +226,7 @@ fn project_sources(root: &Path, project: &Value) -> Vec<PathBuf> {
         }
     }
     files.retain(|path| !roots.contains(path));
-    let cargo_cache = root.join(".lens-cargo");
+    let cargo_cache = root.join(".maeppchen-cargo");
     let mut roots: Vec<_> = roots.into_iter().collect();
     roots.sort_by_key(|path| path.starts_with(&cargo_cache));
     roots.into_iter().chain(files).collect()
@@ -258,7 +258,7 @@ fn configuration() -> Value {
 }
 
 async fn analyzer_path(root: &Path, search: &[PathBuf]) -> Result<PathBuf> {
-    if let Some(executable) = std::env::var_os("LENS_RUST_ANALYZER") {
+    if let Some(executable) = std::env::var_os("MAEPPCHEN_RUST_ANALYZER") {
         return Ok(executable.into());
     }
     if let Some(rustup) = search
@@ -407,7 +407,7 @@ impl Server {
         }
         let mut child = command
             .spawn()
-            .map_err(|_| "Lens could not start rust-analyzer.")?;
+            .map_err(|_| "Mäppchen could not start rust-analyzer.")?;
         let stdin = child
             .stdin
             .take()
@@ -432,7 +432,7 @@ impl Server {
                 json!({
                     "processId": std::process::id(),
                     "rootUri": uri.as_str(),
-                    "workspaceFolders": [{"uri": uri.as_str(), "name": "Lens PR source"}],
+                    "workspaceFolders": [{"uri": uri.as_str(), "name": "Mäppchen PR source"}],
                     "capabilities": {
                         "general": {"positionEncodings": ["utf-16"]},
                         "textDocument": {"hover": {"contentFormat": ["markdown", "plaintext"]}, "definition": {"linkSupport": true}}
@@ -444,7 +444,7 @@ impl Server {
         .await
         .map_err(|_| "rust-analyzer did not initialize in time.")??;
         server.notify("initialized", json!({})).await?;
-        // The cache is immutable, so Lens supplies file notifications directly.
+        // The cache is immutable, so Mäppchen supplies file notifications directly.
         // This also loads nested modules when the sandboxed server's directory scan
         // finishes without populating its virtual file system.
         for batch in files.chunks(384) {

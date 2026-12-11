@@ -223,8 +223,8 @@ fn github_id(preferences: &GitHubPreferences) -> Option<String> {
     preferences
         .client_id
         .clone()
-        .or_else(|| remote::env_credential("LENS_GITHUB_CLIENT_ID"))
-        .or_else(|| option_env!("LENS_GITHUB_CLIENT_ID").map(str::to_owned))
+        .or_else(|| remote::env_credential("MAEPPCHEN_GITHUB_CLIENT_ID"))
+        .or_else(|| option_env!("MAEPPCHEN_GITHUB_CLIENT_ID").map(str::to_owned))
 }
 
 fn quiet_record<T: DeserializeOwned>(key: &str) -> Option<T> {
@@ -627,7 +627,7 @@ impl Auth {
             return Err("ChatGPT could not complete sign-in. Start a new browser sign-in.".into());
         }
         if !allows_plan(grant.scope.as_deref()) {
-            return Err("ChatGPT sign-in did not grant plan usage. Sign in again and allow Lens to use your plan.".into());
+            return Err("ChatGPT sign-in did not grant plan usage. Sign in again and allow Mäppchen to use your plan.".into());
         }
         let jwt = grant
             .id_token
@@ -794,7 +794,7 @@ impl Auth {
                             .send()
                             .await;
                         if !response.is_ok_and(|r| r.status().is_success()) {
-                            warning = Some("Signed out on this Mac. To revoke access remotely, disconnect Lens in ChatGPT Settings.".into());
+                            warning = Some("Signed out on this Mac. To revoke access remotely, disconnect Mäppchen in ChatGPT Settings.".into());
                         }
                     }
                     profile.tokens = None;
@@ -837,7 +837,7 @@ async fn github_cli_token(login: Option<&str>) -> Result<String> {
             if error.kind() == std::io::ErrorKind::NotFound {
                 "Install GitHub CLI (gh) to use this connection.".to_owned()
             } else {
-                "Lens could not start GitHub CLI.".to_owned()
+                "Mäppchen could not start GitHub CLI.".to_owned()
             }
         })?;
     let token = String::from_utf8(output.stdout)
@@ -851,7 +851,7 @@ async fn github_cli_token(login: Option<&str>) -> Result<String> {
         }
     }
     Err(match login {
-        Some(login) => format!("GitHub CLI is no longer signed in as @{login}. Run gh auth login, then reconnect in Lens."),
+        Some(login) => format!("GitHub CLI is no longer signed in as @{login}. Run gh auth login, then reconnect in Mäppchen."),
         None => "Run gh auth login --hostname github.com in Terminal, then choose Use GitHub CLI again.".into(),
     })
 }
@@ -1006,7 +1006,7 @@ impl ChatLogin {
     async fn listen(host_id: &str, returning: Option<&ChatProfile>) -> Result<Self> {
         let listener = TcpListener::bind(("127.0.0.1", 0))
             .await
-            .map_err(|_| "Lens could not start its local ChatGPT callback listener.")?;
+            .map_err(|_| "Mäppchen could not start its local ChatGPT callback listener.")?;
         let host = listener
             .local_addr()
             .map_err(|_| "The callback address is unavailable.")?
@@ -1039,7 +1039,7 @@ impl ChatLogin {
             ]);
             match returning {
                 None => {
-                    query.append_pair("agent_name_hint", "Lens");
+                    query.append_pair("agent_name_hint", "Mäppchen");
                 }
                 Some(profile) => {
                     if let Some(hint) = &profile.id_token {
@@ -1072,9 +1072,9 @@ impl ChatLogin {
                     .ok().flatten().unwrap_or_default();
                 let callback = parse_callback(&request, &self.host, &self.state, previous_client);
                 let (status, body) = match callback {
-                    Callback::Ignore => ("400 Bad Request", "This request did not match the sign-in attempt. Return to Lens."),
-                    Callback::Declined => ("200 OK", "Sign-in was canceled. You can return to Lens."),
-                    Callback::Authorized(_) => ("200 OK", "You can close this tab and return to Lens to finish signing in."),
+                    Callback::Ignore => ("400 Bad Request", "This request did not match the sign-in attempt. Return to Mäppchen."),
+                    Callback::Declined => ("200 OK", "Sign-in was canceled. You can return to Mäppchen."),
+                    Callback::Authorized(_) => ("200 OK", "You can close this tab and return to Mäppchen to finish signing in."),
                 };
                 let response = format!(
                     "HTTP/1.1 {status}\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}", body.len()
@@ -1234,7 +1234,7 @@ mod tests {
                 request.url.query_pairs().into_owned().collect();
             assert_eq!(params["client_id"], "dynamic_agent_client");
             assert_eq!(params["redirect_uri"], request.redirect);
-            assert_eq!(params["agent_name_hint"], "Lens");
+            assert_eq!(params["agent_name_hint"], "Mäppchen");
             assert_eq!(params["code_challenge_method"], "S256");
             assert_eq!(
                 params["code_challenge"],

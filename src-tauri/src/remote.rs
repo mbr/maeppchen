@@ -11,7 +11,7 @@ use crate::model::{
 };
 use crate::store::Result;
 
-const KEYCHAIN_SERVICE: &str = "dev.lens.review";
+const KEYCHAIN_SERVICE: &str = "io.github.ystade.maeppchen";
 
 pub fn env_credential(environment: &str) -> Option<String> {
     std::env::var(environment)
@@ -56,7 +56,7 @@ pub fn read_keychain(account: &str) -> Result<Option<String>> {
         {
             Ok(value) => String::from_utf8(value)
                 .map(Some)
-                .map_err(|_| "A Lens Keychain entry is unreadable.".into()),
+                .map_err(|_| "A Mäppchen Keychain entry is unreadable.".into()),
             Err(error) if error.code() == -25300 => Ok(None),
             Err(error) => Err(format!("Could not read an entry from Keychain: {error}")),
         };
@@ -93,7 +93,7 @@ pub fn set_credential(account: &str, value: &str) -> Result<()> {
 
 pub fn client() -> reqwest::Result<Client> {
     Client::builder()
-        .user_agent("Lens-Review/0.1")
+        .user_agent(concat!("Maeppchen/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(80))
         .redirect(reqwest::redirect::Policy::none())
@@ -429,7 +429,7 @@ impl<'a> GitHub<'a> {
                 return Ok(comments);
             }
         }
-        Err("This PR exceeds Lens's limit of 10,000 review comments.".into())
+        Err("This PR exceeds Mäppchen's limit of 10,000 review comments.".into())
     }
 
     pub async fn review_thread_statuses(&self, pull: &Pull) -> Result<Vec<ThreadStatus>> {
@@ -492,7 +492,7 @@ impl<'a> GitHub<'a> {
                     .into(),
             );
         }
-        Err("This PR exceeds Lens’s limit of 10,000 review threads.".into())
+        Err("This PR exceeds Mäppchen’s limit of 10,000 review threads.".into())
     }
 
     pub async fn set_thread_resolved(&self, id: &str, resolved: bool) -> Result<()> {
@@ -1099,7 +1099,7 @@ async fn ask_with_key(
     instruction: &str,
     input: serde_json::Value,
 ) -> Result<String> {
-    let model = std::env::var("LENS_OPENAI_MODEL").unwrap_or_else(|_| "gpt-4.1-mini".into());
+    let model = std::env::var("MAEPPCHEN_OPENAI_MODEL").unwrap_or_else(|_| "gpt-4.1-mini".into());
     let response = client
         .post("https://api.openai.com/v1/chat/completions")
         .bearer_auth(key)
@@ -1193,7 +1193,7 @@ impl<'a> Summarizer<'a> {
 }
 
 async fn plan_model(client: &Client, token: &str) -> Result<String> {
-    if let Ok(model) = std::env::var("LENS_CHATGPT_MODEL") {
+    if let Ok(model) = std::env::var("MAEPPCHEN_CHATGPT_MODEL") {
         if !model.trim().is_empty() {
             return Ok(model);
         }
@@ -1662,7 +1662,7 @@ mod tests {
             let key = pull.key();
             let directory = tempfile::tempdir().unwrap();
             let database = std::sync::Arc::new(std::sync::Mutex::new(
-                crate::Store::open(&directory.path().join("lens.sqlite3")).unwrap(),
+                crate::Store::open(&directory.path().join("maeppchen.sqlite3")).unwrap(),
             ));
             let id = {
                 let store = database.lock().unwrap();
@@ -1857,7 +1857,7 @@ mod tests {
                         assert!(payload.get("line").is_none());
                         file_body = payload["body"].as_str().unwrap().to_owned();
                         assert!(file_body.starts_with("File feedback"));
-                        assert!(file_body.contains("<!-- lens-file:"));
+                        assert!(file_body.contains("<!-- maeppchen-file:"));
                         ("502 Bad Gateway", json!({}))
                     }
                     "/comments?per_page=100&page=1" if recovering_file => {
@@ -1887,7 +1887,7 @@ mod tests {
                     "/comments/10/replies" => {
                         let payload: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
                         uncertain_body = payload["body"].as_str().unwrap().to_owned();
-                        assert!(uncertain_body.contains("<!-- lens-reply:"));
+                        assert!(uncertain_body.contains("<!-- maeppchen-reply:"));
                         ("502 Bad Gateway", json!({}))
                     }
                     _ => ("200 OK", json!([reply(11, 10, &uncertain_body)])),
@@ -2268,7 +2268,7 @@ mod tests {
                     reader.read_exact(&mut bytes).unwrap();
                     assert_eq!(
                         serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
-                        json!({"body":"Offline reply\n\n<!-- lens-reply:test -->"})
+                        json!({"body":"Offline reply\n\n<!-- maeppchen-reply:test -->"})
                     );
                 }
                 let comment = json!({"id": 8, "path": "src/lib.rs", "subject_type": "file",
@@ -2276,7 +2276,7 @@ mod tests {
                 let inline = json!({"id": 10, "path": "src/lib.rs", "subject_type": "line",
                     "line": 21, "side": "RIGHT", "body":"Line comment", "created_at":"2026-01-01T00:00:00Z"});
                 let reply = json!({"id": 9, "in_reply_to_id": 8, "path": "src/lib.rs",
-                    "body": "Offline reply\n\n<!-- lens-reply:test -->", "created_at":"2026-01-01T00:00:00Z"});
+                    "body": "Offline reply\n\n<!-- maeppchen-reply:test -->", "created_at":"2026-01-01T00:00:00Z"});
                 let body = if posting {
                     reply.to_string()
                 } else {
@@ -2301,7 +2301,7 @@ mod tests {
             assert_eq!(comments[2].line, Some(21));
             assert_eq!(comments[1].in_reply_to_id, Some(8));
             let reply = github
-                .post_reply(&pull, 8, "Offline reply\n\n<!-- lens-reply:test -->")
+                .post_reply(&pull, 8, "Offline reply\n\n<!-- maeppchen-reply:test -->")
                 .await
                 .ok()
                 .unwrap();
@@ -2469,7 +2469,7 @@ mod tests {
     fn one_review_posts_both_sides_and_can_be_found_by_marker() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let root = format!("http://{}", listener.local_addr().unwrap());
-        let marker = "<!-- lens-review:test -->";
+        let marker = "<!-- maeppchen-review:test -->";
         let review_url = "https://github.com/test/repo/pull/7#pullrequestreview-33";
         let server = thread::spawn(move || {
             for (target, posting) in [

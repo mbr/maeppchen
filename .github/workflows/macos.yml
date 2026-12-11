@@ -45,20 +45,20 @@ jobs:
           set -- "$bundle"/dmg/*.dmg
           test "$#" -eq 1
           hdiutil verify "$1"
-          mountpoint=$(mktemp -d /private/tmp/lens-dmg.XXXXXX)
+          mountpoint=$(mktemp -d /private/tmp/maeppchen-dmg.XXXXXX)
           trap 'hdiutil detach "$mountpoint" >/dev/null 2>&1 || true; rmdir "$mountpoint" 2>/dev/null || true' EXIT
           hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$1"
-          app="$mountpoint/Lens.app"
+          app="$mountpoint/Mäppchen.app"
           codesign --verify --strict --verbose=2 "$app"
-          archs=$(lipo "$app/Contents/MacOS/lens" -archs)
+          archs=$(lipo "$app/Contents/MacOS/maeppchen" -archs)
           echo "Installer architectures: $archs"
           [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]]
           mkdir -p dist
-          cp "$1" dist/Lens-macOS-universal.dmg
+          cp "$1" dist/Maeppchen-macOS-universal.dmg
       - uses: actions/upload-artifact@v7
         with:
-          name: Lens-macOS-universal
-          path: dist/Lens-macOS-universal.dmg
+          name: Maeppchen-macOS-universal
+          path: dist/Maeppchen-macOS-universal.dmg
           if-no-files-found: error
           compression-level: 0
 
@@ -73,10 +73,10 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: Lens-macOS-universal
+          name: Maeppchen-macOS-universal
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" Lens-macOS-universal.dmg \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "Lens $GITHUB_REF_NAME"
+          gh release create "$GITHUB_REF_NAME" Maeppchen-macOS-universal.dmg \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "Mäppchen $GITHUB_REF_NAME"

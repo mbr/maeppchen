@@ -126,7 +126,7 @@ async fn fetch(path: &Path, url: &str, commits: &[String], token: Option<&str>) 
     }
     let refspecs: String = commits
         .iter()
-        .map(|sha| format!("{sha}:refs/lens/{sha}\n"))
+        .map(|sha| format!("{sha}:refs/maeppchen/{sha}\n"))
         .collect();
     let mut child = command
         .stdin(Stdio::piped())
@@ -148,7 +148,7 @@ async fn fetch(path: &Path, url: &str, commits: &[String], token: Option<&str>) 
     }
 
     let refs = git(staging.path())
-        .args(["for-each-ref", "--format=%(objectname)", "refs/lens/"])
+        .args(["for-each-ref", "--format=%(objectname)", "refs/maeppchen/"])
         .output()
         .await
         .map_err(|_| "Could not verify the downloaded PR history.")?;
@@ -197,7 +197,7 @@ pub async fn compare(path: &Path, base: String, end: String) -> Result<Compariso
         stdout.take(MAX_DIFF_BYTES + 1).read_to_end(&mut output).await
             .map_err(|_| "Could not read the Git comparison.")?;
         if output.len() as u64 > MAX_DIFF_BYTES {
-            return Err("The local comparison exceeds Lens’s 64 MB diff limit.");
+            return Err("The local comparison exceeds Mäppchen’s 64 MB diff limit.");
         }
         if !child.wait().await.is_ok_and(|status| status.success()) {
             return Err("Could not compare the downloaded commits. Check the PR history in Offline readiness.");
@@ -297,9 +297,9 @@ mod tests {
             directory,
             &[
                 "-c",
-                "user.name=Lens",
+                "user.name=Mäppchen",
                 "-c",
-                "user.email=lens@example.com",
+                "user.email=maeppchen@example.com",
                 "commit",
                 "-m",
                 subject,

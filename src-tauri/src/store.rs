@@ -133,7 +133,7 @@ pub struct Attempt {
     pub draft_ids: Vec<String>,
 }
 
-pub const FILE_COMMENT_MARKER: &str = "<!-- lens-file:";
+pub const FILE_COMMENT_MARKER: &str = "<!-- maeppchen-file:";
 
 impl Attempt {
     pub fn is_file_comment(&self) -> bool {
@@ -1294,7 +1294,7 @@ mod tests {
     #[test]
     fn comparisons_use_a_completed_revision_and_survive_reopening() {
         let directory = tempfile::tempdir().unwrap();
-        let database = directory.path().join("lens.sqlite3");
+        let database = directory.path().join("maeppchen.sqlite3");
         let mut snapshot = Snapshot {
             pull: Pull::parse("https://github.com/lens/example/pull/20").unwrap(),
             title: "Review checkpoints".into(),
@@ -1393,7 +1393,7 @@ mod tests {
     #[test]
     fn dismissals_survive_reopening_without_hiding_new_submission_events() {
         let directory = tempfile::tempdir().unwrap();
-        let path = directory.path().join("lens.sqlite3");
+        let path = directory.path().join("maeppchen.sqlite3");
         let snapshot = Snapshot {
             pull: Pull::parse("https://github.com/lens/example/pull/20").unwrap(),
             title: "Review notices".into(),
@@ -1469,7 +1469,7 @@ mod tests {
     #[test]
     fn completion_is_local_to_the_revision_and_respects_the_summary_checkbox() {
         let directory = tempfile::tempdir().unwrap();
-        let db = directory.path().join("lens.sqlite3");
+        let db = directory.path().join("maeppchen.sqlite3");
         let store = Store::open(&db).unwrap();
         let mut snapshot = Snapshot {
             pull: Pull::parse("https://github.com/lens/example/pull/42").unwrap(),
@@ -1574,7 +1574,7 @@ mod tests {
     fn refresh_carries_unique_anchors_and_unchanged_viewed_files_and_preserves_offline_data() {
         use crate::model::{File, Hunk, Line, ReviewComment};
         let directory = tempfile::tempdir().unwrap();
-        let db = directory.path().join("lens.sqlite3");
+        let db = directory.path().join("maeppchen.sqlite3");
         let store = Store::open(&db).unwrap();
         let file = |path: &str, rows: &[(u32, &str)]| File {
             path: path.into(),
@@ -1802,7 +1802,8 @@ mod tests {
 
     #[test]
     fn drafts_and_publish_attempt_survive_reopening_until_confirmed() {
-        let path = std::env::temp_dir().join(format!("lens-test-{}.sqlite3", uuid::Uuid::new_v4()));
+        let path =
+            std::env::temp_dir().join(format!("maeppchen-test-{}.sqlite3", uuid::Uuid::new_v4()));
         let mut snapshot = Snapshot {
             pull: Pull::parse("https://github.com/lens/example/pull/20").unwrap(),
             title: "Add regression coverage".into(),

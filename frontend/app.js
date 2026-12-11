@@ -11,7 +11,7 @@ import { installMentionSuggestions } from './mentions.js';
 const native = globalThis.__TAURI__?.core;
 const commentMarkdown = globalThis.markdownit({ html: false, breaks: true }).disable('image');
 const invoke = (command, args) => native ? native.invoke(command, args)
-  : Promise.reject(new Error('Open Lens from the macOS app to access local reviews.'));
+  : Promise.reject(new Error('Open Mäppchen from the macOS app to access local reviews.'));
 const find = id => document.getElementById(id);
 const screen = find('screen');
 const commentPoints = new WeakMap();
@@ -154,7 +154,7 @@ function refreshControls() {
   const selfReview = reviewingOwnPull(state.current);
   const verdict = find('review-event');
   for (const option of verdict.options) option.disabled = selfReview && option.value !== 'COMMENT';
-  verdict.title = selfReview ? 'Lens selects Comment for your own PRs.' : '';
+  verdict.title = selfReview ? 'Mäppchen selects Comment for your own PRs.' : '';
   const summary = Boolean(review?.body.trim());
   const resolutionsOnly = threadChangesOnly(state.current);
   const needsSummary = !state.current.pending && !summary && !resolutionsOnly;
@@ -2895,7 +2895,7 @@ function renderReviewThread(workspace, id, comments, { inline, open, reply }) {
   for (const comment of comments) {
     const item = el('article', 'thread-comment');
     item.append(el('strong', '', comment.user?.login || 'GitHub user'),
-      el('p', '', comment.body.replace(/\s*<!-- lens-(?:reply|file):[0-9a-f-]+ -->\s*$/i, '')));
+      el('p', '', comment.body.replace(/\s*<!-- maeppchen-(?:reply|file):[0-9a-f-]+ -->\s*$/i, '')));
     details.append(item);
   }
   if (root || reply) details.append(threadReplyEditor(workspace, id, reply, Boolean(root)));
@@ -3274,7 +3274,7 @@ function drawSettings() {
 
   const useCodex = Boolean(settings.codex_cli);
   find('codex-state').textContent = useCodex
-    ? 'Selected for AI outlines and file teasers. Lens uses the CLI’s existing ChatGPT session.'
+    ? 'Selected for AI outlines and file teasers. Mäppchen uses the CLI’s existing ChatGPT session.'
     : 'Use the ChatGPT login already connected to Codex CLI for summaries.';
   const codexAction = button(useCodex ? 'Switch to ChatGPT or API key' : 'Use Codex CLI',
     useCodex ? 'small-button' : 'primary', () => authAction('set_codex_cli', { enabled: !useCodex }));

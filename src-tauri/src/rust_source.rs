@@ -15,8 +15,8 @@ use crate::{
 };
 
 pub const PROJECT: &str = "rust-project.json";
-pub const CARGO_PROJECT: &str = ".lens-cargo-project.json";
-pub const MANIFEST_READY: &str = ".lens-manifests";
+pub const CARGO_PROJECT: &str = ".maeppchen-cargo-project.json";
+pub const MANIFEST_READY: &str = ".maeppchen-manifests";
 const MAX_UNPACKED: u64 = 128 * 1024 * 1024;
 const MAX_FILE: u64 = 2 * 1024 * 1024;
 
@@ -69,7 +69,7 @@ fn remove_tree(path: &Path) -> Result<()> {
 
 fn staging_prefix(path: &Path) -> String {
     format!(
-        "lens-rust-{}-",
+        "maeppchen-rust-{}-",
         path.file_name().unwrap_or_default().to_string_lossy()
     )
 }
@@ -185,7 +185,7 @@ pub async fn prepare_dependencies(root: &Path) -> Result<()> {
         .parent()
         .ok_or("Could not locate the Cargo toolchain.")?;
     let rustc = bin.join("rustc");
-    let cargo_home = root.join(".lens-cargo");
+    let cargo_home = root.join(".maeppchen-cargo");
     std::fs::create_dir_all(&cargo_home).map_err(cache_error)?;
     let mut command = Command::new("/usr/bin/sandbox-exec");
     command
@@ -225,7 +225,7 @@ pub async fn prepare_dependencies(root: &Path) -> Result<()> {
     )
     .await
     .map_err(|_| "Cargo timed out downloading dependencies.")?
-    .map_err(|_| "Lens could not run Cargo for dependency resolution.")?;
+    .map_err(|_| "Mäppchen could not run Cargo for dependency resolution.")?;
     if !output.status.success() {
         let error = String::from_utf8_lossy(&output.stderr);
         let reason = error
@@ -599,8 +599,8 @@ pub(crate) mod tests {
             project["crates"][0]["deps"],
             json!([{"crate": 1, "name": "helper"}])
         );
-        std::fs::create_dir(target.join(".lens-cargo")).unwrap();
-        std::fs::write(target.join(".lens-cargo/source"), "cached dependency").unwrap();
+        std::fs::create_dir(target.join(".maeppchen-cargo")).unwrap();
+        std::fs::write(target.join(".maeppchen-cargo/source"), "cached dependency").unwrap();
         std::fs::create_dir(directory.path().join(staging_prefix(&target) + "test")).unwrap();
         remove_revision(&target, directory.path()).unwrap();
         assert_eq!(std::fs::read_dir(directory.path()).unwrap().count(), 0);

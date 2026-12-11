@@ -148,7 +148,7 @@ async fn prepare_rust_dependencies(app: State<'_, App>, id: i64) -> Result<()> {
         return Ok(());
     }
     if !root.join(rust_source::MANIFEST_READY).is_file() {
-        return Err("Lens could not download Cargo manifests for this revision.".into());
+        return Err("Mäppchen could not download Cargo manifests for this revision.".into());
     }
     rust_source::prepare_dependencies(&root).await?;
     let mut hover = app.rust_hover.lock().await;
@@ -544,7 +544,7 @@ async fn send_thread_reply(
     }) {
         return Err("Refresh this thread before publishing the reply.".into());
     }
-    let marker = format!("<!-- lens-reply:{} -->", Uuid::new_v4());
+    let marker = format!("<!-- maeppchen-reply:{} -->", Uuid::new_v4());
     // Serialize the state transition with saves so they cannot overwrite a pending reply.
     {
         let store = lock_store(database)?;
@@ -1384,7 +1384,7 @@ async fn submit_review(
             );
         }
         let attempt = Attempt {
-            marker: format!("<!-- lens-review:{} -->", Uuid::new_v4()),
+            marker: format!("<!-- maeppchen-review:{} -->", Uuid::new_v4()),
             snapshot: id,
             draft_ids: drafts.iter().map(|draft| draft.id.clone()).collect(),
         };
@@ -1492,7 +1492,7 @@ fn open_markdown_link(url: String) -> Result<()> {
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
-            let (folder, cache) = match std::env::var_os("LENS_DATA_DIR") {
+            let (folder, cache) = match std::env::var_os("MAEPPCHEN_DATA_DIR") {
                 Some(path) if !path.is_empty() => {
                     let folder = std::path::PathBuf::from(path);
                     let cache = folder.join("cache");
@@ -1502,7 +1502,7 @@ fn main() {
             };
             std::fs::create_dir_all(&folder)?;
             let store = Arc::new(Mutex::new(
-                Store::open(&folder.join("lens.sqlite3")).map_err(std::io::Error::other)?,
+                Store::open(&folder.join("maeppchen.sqlite3")).map_err(std::io::Error::other)?,
             ));
             let auth = Arc::new(Auth::new(Arc::clone(&store)).map_err(std::io::Error::other)?);
             app.manage(App {
@@ -1565,5 +1565,5 @@ fn main() {
             rust_definition_source,
         ])
         .run(tauri::generate_context!())
-        .expect("Could not start Lens");
+        .expect("Could not start Mäppchen");
 }

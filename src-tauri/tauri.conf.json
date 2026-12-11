@@ -1,14 +1,14 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Lens",
-  "version": "0.1.2",
-  "identifier": "dev.lens.review",
+  "productName": "Mäppchen",
+  "version": "0.2.0",
+  "identifier": "io.github.ystade.maeppchen",
   "build": { "frontendDist": "../frontend" },
   "app": {
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Lens",
+        "title": "Mäppchen",
         "width": 1280,
         "height": 850,
         "minWidth": 760,

@@ -29,7 +29,7 @@ fn process_error(error: std::io::Error) -> String {
     if error.kind() == std::io::ErrorKind::NotFound {
         "Install Codex CLI, then sign in with codex login.".into()
     } else {
-        "Lens could not start Codex CLI.".into()
+        "Mäppchen could not start Codex CLI.".into()
     }
 }
 
@@ -102,9 +102,9 @@ fn summary_command(directory: &Path, output: &Path) -> Command {
 
 pub async fn summarize(instruction: &str, input: Value) -> Result<String> {
     let directory = tempfile::Builder::new()
-        .prefix("lens-codex-")
+        .prefix("maeppchen-codex-")
         .tempdir()
-        .map_err(|_| "Lens could not create a temporary workspace for Codex.")?;
+        .map_err(|_| "Mäppchen could not create a temporary workspace for Codex.")?;
     let output = directory.path().join("summary.json");
     let prompt = format!(
         "{instruction}\nReturn only the JSON object. Work solely from the pull request data below. Do not use tools or read local files.\n\nPull request data (JSON):\n{input}"
@@ -124,7 +124,7 @@ pub async fn summarize(instruction: &str, input: Value) -> Result<String> {
             drop(stdin);
         };
         let (_, result) = tokio::join!(input, child.wait_with_output());
-        result.map_err(|_| "Lens could not read the Codex CLI result.")
+        result.map_err(|_| "Mäppchen could not read the Codex CLI result.")
     })
     .await
     .map_err(|_| "Codex CLI took too long to finish the summary. Try again.")??;
@@ -134,7 +134,7 @@ pub async fn summarize(instruction: &str, input: Value) -> Result<String> {
         if diagnostics.contains("unknown feature flag")
             || diagnostics.contains("unexpected argument")
         {
-            return Err("This version of Codex CLI does not support Lens's summary mode. Update Codex CLI and try again.".into());
+            return Err("This version of Codex CLI does not support Mäppchen's summary mode. Update Codex CLI and try again.".into());
         }
         if diagnostics.contains("usage limit") || diagnostics.contains("rate limit") {
             return Err(
@@ -153,5 +153,5 @@ pub async fn summarize(instruction: &str, input: Value) -> Result<String> {
     if metadata.len() > 256_000 {
         return Err("The Codex CLI summary exceeded the size limit.".into());
     }
-    std::fs::read_to_string(output).map_err(|_| "Lens could not read the Codex summary.".into())
+    std::fs::read_to_string(output).map_err(|_| "Mäppchen could not read the Codex summary.".into())
 }
