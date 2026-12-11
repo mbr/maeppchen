@@ -1864,29 +1864,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "maeppchen"
-version = "0.2.0"
-dependencies = [
- "base64 0.22.1",
- "flate2",
- "futures-util",
- "jsonwebtoken",
- "reqwest 0.12.28",
- "rusqlite",
- "security-framework",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tar",
- "tauri",
- "tauri-build",
- "tempfile",
- "tokio",
- "toml",
- "uuid",
-]
-
-[[package]]
 name = "libappindicator"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1989,6 +1966,29 @@ name = "lru-slab"
 version = "0.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
+
+[[package]]
+name = "maeppchen"
+version = "0.2.1"
+dependencies = [
+ "base64 0.22.1",
+ "flate2",
+ "futures-util",
+ "jsonwebtoken",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "security-framework",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tar",
+ "tauri",
+ "tauri-build",
+ "tempfile",
+ "tokio",
+ "toml",
+ "uuid",
+]
 
 [[package]]
 name = "markup5ever"
