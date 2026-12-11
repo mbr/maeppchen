@@ -45,12 +45,14 @@ jobs:
           set -- "$bundle"/dmg/*.dmg
           test "$#" -eq 1
           hdiutil verify "$1"
-          mountpoint=$(mktemp -d)
-          trap 'hdiutil detach "$mountpoint" >/dev/null 2>&1 || true; rmdir "$mountpoint"' EXIT
+          mountpoint=$(mktemp -d /private/tmp/lens-dmg.XXXXXX)
+          trap 'hdiutil detach "$mountpoint" >/dev/null 2>&1 || true; rmdir "$mountpoint" 2>/dev/null || true' EXIT
           hdiutil attach -readonly -nobrowse -mountpoint "$mountpoint" "$1"
           app="$mountpoint/Lens.app"
           codesign --verify --strict --verbose=2 "$app"
-          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/lens"
+          archs=$(lipo "$app/Contents/MacOS/lens" -archs)
+          echo "Installer architectures: $archs"
+          [[ " $archs " == *" arm64 "* && " $archs " == *" x86_64 "* ]]
           mkdir -p dist
           cp "$1" dist/Lens-macOS-universal.dmg
       - uses: actions/upload-artifact@v7

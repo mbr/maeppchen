@@ -124,7 +124,7 @@ The frontend is plain JavaScript and CSS in `frontend/`. The Tauri commands, Git
 
 ## CI and releases
 
-The [macOS CI workflow](.github/workflows/macos.yml) runs on PRs and pushes to `main`. It runs the frontend and Rust tests, builds the universal DMG, and verifies the app signature, binary architectures, and disk image. Each successful run offers **Lens-macOS-universal** under **Artifacts**. A matching version tag such as `v0.1.1` also publishes the DMG in [GitHub Releases](https://github.com/ystade/lens/releases).
+The [macOS CI workflow](.github/workflows/macos.yml) runs on PRs and pushes to `main`. It runs the frontend and Rust tests, builds the universal DMG, and verifies the app signature, binary architectures, and disk image. Each successful run offers **Lens-macOS-universal** under **Artifacts**. A matching version tag such as `v0.1.2` also publishes the DMG in [GitHub Releases](https://github.com/ystade/lens/releases).
 
 For a new release, update the version in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`. Commit the version update, then push a matching `v` tag.
 
