@@ -1,0 +1,77 @@
+name: macOS CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and build universal DMG
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install Rust targets and formatter
+        run: rustup toolchain install stable --profile minimal --component rustfmt --target aarch64-apple-darwin,x86_64-apple-darwin
+      - name: Install frontend dependencies
+        run: npm ci
+      - name: Check release version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./src-tauri/tauri.conf.json").version')"
+      - name: Test frontend
+        run: npm test
+      - name: Format and test Rust
+        run: |
+          cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+          cargo test --manifest-path src-tauri/Cargo.toml --locked
+      - name: Build the DMG
+        run: npm run build:dmg -- --ci --target universal-apple-darwin -- --locked
+      - name: Verify and stage the installer
+        run: |
+          set -eu
+          bundle=src-tauri/target/universal-apple-darwin/release/bundle
+          app="$bundle/macos/Lens.app"
+          codesign --verify --strict --verbose=2 "$app"
+          lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/lens"
+          set -- "$bundle"/dmg/*.dmg
+          test "$#" -eq 1
+          hdiutil verify "$1"
+          mkdir -p dist
+          cp "$1" dist/Lens-macOS-universal.dmg
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Lens-macOS-universal
+          path: dist/Lens-macOS-universal.dmg
+          if-no-files-found: error
+          compression-level: 0
+
+  release:
+    name: Publish DMG to GitHub Releases
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Lens-macOS-universal
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" Lens-macOS-universal.dmg \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "Lens $GITHUB_REF_NAME"
