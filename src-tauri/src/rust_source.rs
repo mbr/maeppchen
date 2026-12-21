@@ -298,8 +298,7 @@ fn cargo_project(root: &Path, metadata: &Value) -> Result<Value> {
                 kind,
                 "lib" | "rlib" | "dylib" | "proc-macro" | "cdylib" | "staticlib"
             );
-            if !path.is_empty()
-                && safe_relative(path)
+            if safe_relative(path)
                 && (library || local && matches!(kind, "bin" | "test" | "example" | "bench"))
             {
                 if library {
