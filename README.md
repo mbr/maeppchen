@@ -6,9 +6,13 @@ This fork of [ystade/maeppchen](https://github.com/ystade/maeppchen) uses the sa
 
 ## Install
 
+### Nix
+
+On Linux (x86-64 or ARM64) and Apple silicon macOS, run `nix run github:mbr/maeppchen`. To build from a checkout, use `nix build`. The default package provides `bin/maeppchen` and a Linux desktop entry or a macOS app under `Applications/`. It is also available as `packages.${system}.maeppchen`.
+
 ### Linux
 
-Install the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/), Git and `xdg-utils`. Run `npm ci` and `npm run dev` in a checkout. For private PRs and publishing, use GitHub CLI or `GITHUB_TOKEN`. Browser-based sign-in requires macOS Keychain. Rust hints and definition lookup require the macOS sandbox.
+For development without Nix, install the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/), Git and `xdg-utils`. Run `npm ci` and `npm run dev` in a checkout. For private PRs and publishing, use GitHub CLI or `GITHUB_TOKEN`. Browser-based sign-in requires macOS Keychain. Rust hints and definition lookup require the macOS sandbox.
 
 Use `Ctrl` instead of `Command` for search and `Alt` instead of `Option` for navigation. The review library lives in `$XDG_DATA_HOME/io.github.ystade.maeppchen` (by default `~/.local/share/io.github.ystade.maeppchen`).
 
@@ -101,7 +105,9 @@ Mäppchen uses Cargo metadata to resolve dependencies while connected and saves 
 
 ## Develop and test
 
-Install Xcode Command Line Tools, [Rust via rustup](https://rustup.rs/), and [Node.js 24](https://nodejs.org/). [Tauri macOS prerequisites](https://v2.tauri.app/start/prerequisites/)
+With Nix, enter `nix develop` and run `npm test` and `cargo test --manifest-path src-tauri/Cargo.toml --locked`. The Nix build embeds the frontend directly and does not require `npm ci`.
+
+For a conventional macOS build, install Xcode Command Line Tools, [Rust via rustup](https://rustup.rs/), and [Node.js 24](https://nodejs.org/). [Tauri macOS prerequisites](https://v2.tauri.app/start/prerequisites/)
 
 ```sh
 xcode-select --install

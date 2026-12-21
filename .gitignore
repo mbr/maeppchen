@@ -1,4 +1,7 @@
 .DS_Store
+/.direnv/
+/result
+/result-*
 /node_modules/
 /src-tauri/target/
 /src-tauri/gen/
