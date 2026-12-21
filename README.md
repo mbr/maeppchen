@@ -10,6 +10,31 @@ This fork of [ystade/maeppchen](https://github.com/ystade/maeppchen) uses the sa
 
 On Linux or macOS (x86-64 or ARM64), run `nix run github:mbr/maeppchen`. To build from a checkout, use `nix build`. The default package provides `bin/maeppchen` and a Linux desktop entry or a macOS app under `Applications/`. It is also available as `packages.${system}.maeppchen`.
 
+### Home Manager
+
+Add `inputs.maeppchen.url = "github:mbr/maeppchen";` to your flake and import the module in your Home Manager configuration:
+
+```nix
+{ inputs, config, ... }:
+{
+  imports = [ inputs.maeppchen.homeManagerModules.default ];
+  programs.maeppchen = {
+    enable = true;
+    openai = {
+      baseUrl = "https://api.openai.com/v1";
+      model = "gpt-4.1-mini";
+      apiKeyFile = "${config.home.homeDirectory}/.secrets/maeppchen";
+    };
+  };
+}
+```
+
+Pass `inputs` via `extraSpecialArgs` if your module does not already receive it. Omit `openai` to keep using the provider selected in the app. For a compatible server, set `baseUrl` without `/chat/completions` and choose a model. For a keyless server, omit both key options. `apiKey` defaults to `""`, so the app sends no authorization header.
+
+Use `apiKeyFile` with an absolute string path to a file outside the Nix store containing just the bearer token. The app reads it each time you generate a summary. Alternatively, set `apiKey` directly. **This stores the plaintext key in the Nix store and in the app's `summary.json`.** Do not set both options.
+
+Restart the app after switching configurations. The settings apply to desktop and terminal launches. A launch override via `MAEPPCHEN_OPENAI_BASE_URL` replaces the entire configuration and never uses its key.
+
 ### Linux
 
 For development without Nix, install the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/), Git and `xdg-utils`. Run `npm ci` and `npm run dev` in a checkout. For private PRs and publishing, use GitHub CLI or `GITHUB_TOKEN`. Browser-based sign-in requires macOS Keychain. Rust hints and definition lookup require the macOS sandbox.

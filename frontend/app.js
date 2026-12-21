@@ -3288,7 +3288,7 @@ function drawSettings() {
 
   if (settings.summary_proxy) {
     find('codex-heading').textContent = 'AI summaries';
-    find('codex-state').textContent = 'Using MAEPPCHEN_OPENAI_BASE_URL instead of a linked account. Outlines send PR details and code excerpts to this server.';
+    find('codex-state').textContent = 'Using the configured Chat Completions server instead of a linked account. Outlines send PR details and code excerpts to this server.';
     find('chatgpt-panel').hidden = true;
     return;
   }

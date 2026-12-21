@@ -61,6 +61,8 @@ pub struct Auth {
     chatgpt: Connection,
     store: Arc<Mutex<Store>>,
     accounts: Mutex<AccountStatus>,
+    /// Keep configuration errors until summary generation, without falling back.
+    pub summary_endpoint: Option<Result<remote::SummaryEndpoint>>,
 }
 
 #[derive(Default)]
@@ -196,12 +198,13 @@ pub struct Settings {
     chatgpt_profiles: Vec<ProfileView>,
 }
 
-/// Only an app-specific override may redirect PR data away from OpenAI.
-pub const SUMMARY_BASE_URL: &str = "MAEPPCHEN_OPENAI_BASE_URL";
-
 pub enum SummaryAuth {
-    /// Keyless Chat Completions endpoint and model, separate from saved logins.
-    Proxy(Url, String),
+    /// Only credentials configured for this endpoint may accompany PR data.
+    Proxy {
+        url: Url,
+        model: String,
+        key: Option<String>,
+    },
     ApiKey(String),
     ChatGpt(String),
     CodexCli,
@@ -284,7 +287,7 @@ impl Auth {
         }
     }
 
-    pub fn new(store: Arc<Mutex<Store>>) -> Result<Self> {
+    pub fn new(store: Arc<Mutex<Store>>, config_dir: &std::path::Path) -> Result<Self> {
         let github_app = quiet_record::<GithubSession>("github-session");
         {
             let db = store.lock().unwrap();
@@ -311,6 +314,11 @@ impl Auth {
             chatgpt: Connection::default(),
             store,
             accounts: Mutex::new(accounts),
+            summary_endpoint: remote::SummaryEndpoint::load(
+                config_dir,
+                std::env::var_os("MAEPPCHEN_OPENAI_BASE_URL"),
+            )
+            .transpose(),
         })
     }
 
@@ -383,7 +391,7 @@ impl Auth {
             .chat_profiles
             .iter()
             .any(|profile| Some(&profile.id) == chat_active.as_ref() && profile.connected);
-        let summary_proxy = std::env::var_os(SUMMARY_BASE_URL).is_some();
+        let summary_proxy = self.summary_endpoint.is_some();
         Ok(Settings {
             macos: cfg!(target_os = "macos"),
             github: cli.is_some()
@@ -1238,6 +1246,7 @@ mod tests {
             Store::open(std::path::Path::new(":memory:")).unwrap(),
         ));
         let auth = Auth {
+            summary_endpoint: None,
             github: Connection::default(),
             chatgpt: Connection::default(),
             store,

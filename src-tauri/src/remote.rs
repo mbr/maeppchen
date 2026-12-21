@@ -1,4 +1,7 @@
-use std::time::Duration;
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use futures_util::{stream, StreamExt, TryStreamExt};
 use reqwest::{Client, RequestBuilder, StatusCode};
@@ -1104,12 +1107,76 @@ struct Message {
 }
 
 /// Returns the model for Chat Completions, including compatible proxies.
-pub fn summary_model() -> String {
+fn summary_model() -> String {
     std::env::var("MAEPPCHEN_OPENAI_MODEL").unwrap_or_else(|_| "gpt-4.1-mini".into())
 }
 
+/// Configures Chat Completions independently of the user's saved accounts.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SummaryEndpoint {
+    /// API root, including any version prefix.
+    base_url: String,
+    /// Model name understood by this server.
+    model: String,
+    /// Inline bearer token, empty for keyless or file-based authentication.
+    #[serde(default)]
+    api_key: String,
+    /// Optional bearer token source for this server alone.
+    api_key_file: Option<PathBuf>,
+}
+
+impl SummaryEndpoint {
+    /// Gives the keyless launch override precedence over the entire file.
+    pub fn load(config_dir: &Path, base: Option<std::ffi::OsString>) -> Result<Option<Self>> {
+        if let Some(base) = base {
+            return Ok(Some(Self {
+                base_url: base
+                    .into_string()
+                    .map_err(|_| "Invalid summary API base URL.")?,
+                model: summary_model(),
+                api_key: String::new(),
+                api_key_file: None,
+            }));
+        }
+        match std::fs::read(config_dir.join("summary.json")) {
+            Ok(bytes) => serde_json::from_slice(&bytes)
+                .map(Some)
+                .map_err(|_| "Invalid summary.json. Check the endpoint settings.".into()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err("Could not read summary.json.".into()),
+        }
+    }
+
+    /// Reads the key once per summary so rotations do not require a restart.
+    pub fn auth(&self) -> Result<SummaryAuth> {
+        let url = summary_url(&self.base_url)?;
+        let file_key;
+        let key = match (&self.api_key_file, self.api_key.as_str()) {
+            (None, "") => None,
+            (None, key) => Some(key.trim()),
+            (Some(path), "") => {
+                file_key = std::fs::read_to_string(path)
+                    .map_err(|_| "Could not read the summary API key file.")?;
+                Some(file_key.trim())
+            }
+            (Some(_), _) => {
+                return Err("Set only one of apiKey and apiKeyFile in summary.json.".into())
+            }
+        };
+        if key.is_some_and(|key| key.lines().count() != 1) {
+            return Err("The summary API key must contain one non-empty line.".into());
+        }
+        Ok(SummaryAuth::Proxy {
+            url,
+            model: self.model.clone(),
+            key: key.map(str::to_owned),
+        })
+    }
+}
+
 /// Validates an explicit override before sending any PR data.
-pub fn summary_proxy(base: &str, model: String) -> Result<SummaryAuth> {
+fn summary_url(base: &str) -> Result<reqwest::Url> {
     let mut url = reqwest::Url::parse(base).map_err(|_| "Invalid summary API base URL.")?;
     if !matches!(url.scheme(), "https" | "http")
         || url.host().is_none()
@@ -1124,7 +1191,7 @@ pub fn summary_proxy(base: &str, model: String) -> Result<SummaryAuth> {
         .map_err(|_| "Invalid summary API base URL.")?
         .pop_if_empty()
         .extend(["chat", "completions"]);
-    Ok(SummaryAuth::Proxy(url, model))
+    Ok(url)
 }
 
 /// Uses the same JSON response contract for OpenAI and compatible proxies.
@@ -1187,7 +1254,7 @@ impl<'a> Summarizer<'a> {
     pub async fn new(client: &'a Client, auth: SummaryAuth) -> Result<Self> {
         let plan_model = match &auth {
             SummaryAuth::ChatGpt(token) => Some(plan_model(client, token).await?),
-            SummaryAuth::ApiKey(_) | SummaryAuth::CodexCli | SummaryAuth::Proxy(..) => None,
+            SummaryAuth::ApiKey(_) | SummaryAuth::CodexCli | SummaryAuth::Proxy { .. } => None,
         };
         Ok(Self {
             client,
@@ -1203,8 +1270,12 @@ impl<'a> Summarizer<'a> {
     ) -> Result<T> {
         let content = match &self.auth {
             SummaryAuth::CodexCli => crate::codex::summarize(instruction, input).await?,
-            SummaryAuth::Proxy(url, model) => {
-                chat_completion(self.client.post(url.clone()), model, instruction, input).await?
+            SummaryAuth::Proxy { url, model, key } => {
+                let mut request = self.client.post(url.clone());
+                if let Some(key) = key {
+                    request = request.bearer_auth(key);
+                }
+                chat_completion(request, model, instruction, input).await?
             }
             SummaryAuth::ApiKey(key) => {
                 let request = self
@@ -1487,15 +1558,59 @@ mod tests {
 
     use super::*;
 
-    /// Exercises the complete proxy request, including the absence of credentials.
+    /// Rejects broken settings and keys without falling back or leaking a key.
     #[test]
-    fn litellm_sends_only_the_selected_model_and_summary_input() -> Result<()> {
+    fn summary_endpoint_keeps_the_key_bound_to_the_configured_server() -> Result<()> {
+        let dir = tempfile::tempdir().expect("config directory");
+        let path = dir.path().join("summary.json");
+        assert!(SummaryEndpoint::load(dir.path(), None)?.is_none());
+        std::fs::write(&path, "{}").expect("invalid settings");
+        assert!(SummaryEndpoint::load(dir.path(), None).is_err());
+        let key = dir.path().join("key");
+        let settings = json!({
+            "baseUrl": "https://example.org/v1", "model": "reviewer", "apiKeyFile": key
+        });
+        std::fs::write(path, settings.to_string()).expect("settings");
+        let mut endpoint = SummaryEndpoint::load(dir.path(), None)?.expect("configured endpoint");
+        assert!(endpoint.auth().is_err());
+        std::fs::write(&key, "\n").expect("empty key");
+        assert!(endpoint.auth().is_err());
+        std::fs::write(&key, "test-token\n").expect("test key");
+        assert!(matches!(
+            endpoint.auth()?,
+            SummaryAuth::Proxy { key: Some(key), .. } if key == "test-token"
+        ));
+        endpoint.api_key = "another-key".into();
+        assert!(endpoint.auth().is_err());
+        let override_endpoint =
+            SummaryEndpoint::load(dir.path(), Some("https://other.example/v1".into()))?
+                .expect("launch override");
+        assert!(matches!(
+            override_endpoint.auth()?,
+            SummaryAuth::Proxy { key: None, .. }
+        ));
+        Ok(())
+    }
+
+    /// Exercises Chat Completions with and without a provider-specific token.
+    #[test]
+    fn litellm_sends_only_the_configured_credentials() -> Result<()> {
+        check_summary_request("", None)?;
+        check_summary_request("test-token", Some("Bearer test-token"))
+    }
+
+    /// Verifies the request against a loopback server.
+    fn check_summary_request(api_key: &str, expected_auth: Option<&'static str>) -> Result<()> {
         let listener = TcpListener::bind("127.0.0.1:0").expect("loopback server");
         let base = format!(
             "http://{}/proxy/v1/",
             listener.local_addr().expect("address")
         );
-        let proxy = summary_proxy(&base, "reviewer".into())?;
+        let endpoint: SummaryEndpoint = serde_json::from_value(json!({
+            "baseUrl": base, "model": "reviewer", "apiKey": api_key
+        }))
+        .expect("inline settings");
+        let proxy = endpoint.auth()?;
         let server = thread::spawn(move || {
             let (mut socket, _) = listener.accept().expect("summary request");
             socket
@@ -1508,13 +1623,19 @@ mod tests {
                 Some("POST /proxy/v1/chat/completions HTTP/1.1")
             );
             let mut length = None;
+            let mut authorization = None;
             for line in headers.take_while(|line| !line.is_empty()) {
+                if let Some((name, value)) = line.split_once(':') {
+                    if name.eq_ignore_ascii_case("authorization") {
+                        assert!(authorization.replace(value.trim().to_owned()).is_none());
+                    }
+                }
                 let line = line.to_ascii_lowercase();
-                assert!(!line.starts_with("authorization:"));
                 if let Some(size) = line.strip_prefix("content-length:") {
                     length = Some(size.trim().parse().expect("body size"));
                 }
             }
+            assert_eq!(authorization.as_deref(), expected_auth);
             let mut body = vec![0; length.expect("content length")];
             reader.read_exact(&mut body).expect("body");
             let request: serde_json::Value = serde_json::from_slice(&body).expect("JSON body");

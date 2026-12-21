@@ -8,7 +8,12 @@
   };
 
   outputs =
-    { nixpkgs, crane, ... }:
+    {
+      self,
+      nixpkgs,
+      crane,
+      ...
+    }:
     let
       inherit (nixpkgs) lib;
       eachSystem = lib.genAttrs [
@@ -147,6 +152,8 @@
       );
     in
     {
+      homeManagerModules.default = import ./home-manager.nix self;
+      homeModules.default = self.homeManagerModules.default;
       packages = eachSystem (system: {
         default = project.${system}.package;
         maeppchen = project.${system}.package;

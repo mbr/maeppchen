@@ -928,11 +928,8 @@ async fn summarize(app: State<'_, App>, id: i64) -> Result<Workspace> {
     if !snapshot.outline.is_empty() && snapshot.files.iter().all(|file| file.teaser.is_some()) {
         return app.db()?.workspace(id);
     }
-    let auth = if let Some(base) = std::env::var_os(auth::SUMMARY_BASE_URL) {
-        remote::summary_proxy(
-            base.to_str().ok_or("Invalid summary API base URL.")?,
-            remote::summary_model(),
-        )?
+    let auth = if let Some(endpoint) = &app.auth.summary_endpoint {
+        endpoint.as_ref().map_err(Clone::clone)?.auth()?
     } else if app.db()?.use_codex_cli()? {
         codex::check_login().await?;
         auth::SummaryAuth::CodexCli
@@ -1506,7 +1503,10 @@ fn main() {
             let store = Arc::new(Mutex::new(
                 Store::open(&folder.join("maeppchen.sqlite3")).map_err(std::io::Error::other)?,
             ));
-            let auth = Arc::new(Auth::new(Arc::clone(&store)).map_err(std::io::Error::other)?);
+            let auth = Arc::new(
+                Auth::new(Arc::clone(&store), &app.path().app_config_dir()?)
+                    .map_err(std::io::Error::other)?,
+            );
             app.manage(App {
                 store,
                 client: remote::client()?,
