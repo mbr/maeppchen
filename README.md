@@ -86,6 +86,16 @@ The optional **GitHub App setup** supports browser device sign-in. Register a Gi
 
 ### AI outlines
 
+To use a keyless OpenAI-compatible proxy such as LiteLLM, set the API base URL and model in the launch environment:
+
+```sh
+MAEPPCHEN_OPENAI_BASE_URL=http://localhost:4000/v1 \
+MAEPPCHEN_OPENAI_MODEL=reviewer \
+maeppchen
+```
+
+The app appends `/chat/completions` and requests JSON output. Use HTTPS or a trusted private network. While the override is set, summaries use only this server. They never forward `OPENAI_API_KEY` or account credentials, and a failed request does not fall back to OpenAI. Unset the base URL and restart the app to restore the previous provider.
+
 Choose **Settings → Use Codex CLI** to use your existing Codex CLI sign-in. If needed, run `codex login` and sign in with ChatGPT. In Codex CLI mode, Mäppchen provides PR excerpts in a temporary workspace and disables shell, browser, and connected app tools. Alternatively, **Continue with ChatGPT** opens browser sign-in for eligible accounts. Account usage limits apply. Developers can also supply `OPENAI_API_KEY` in the launch environment. [Codex CLI authentication](https://developers.openai.com/codex/auth)
 
 Generating an outline sends the PR title, description, paths, and excerpts of changed lines to the selected AI provider. Check your organization’s rules before generating an outline for a private PR.

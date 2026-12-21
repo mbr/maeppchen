@@ -3286,6 +3286,12 @@ function drawSettings() {
   }
   for (const control of githubActions.children) control.disabled ||= settingsBusy;
 
+  if (settings.summary_proxy) {
+    find('codex-heading').textContent = 'AI summaries';
+    find('codex-state').textContent = 'Using MAEPPCHEN_OPENAI_BASE_URL instead of a linked account. Outlines send PR details and code excerpts to this server.';
+    find('chatgpt-panel').hidden = true;
+    return;
+  }
   const useCodex = Boolean(settings.codex_cli);
   find('codex-state').textContent = useCodex
     ? 'Selected for AI outlines and file teasers. Mäppchen uses the CLI’s existing ChatGPT session.'

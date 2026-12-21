@@ -928,8 +928,12 @@ async fn summarize(app: State<'_, App>, id: i64) -> Result<Workspace> {
     if !snapshot.outline.is_empty() && snapshot.files.iter().all(|file| file.teaser.is_some()) {
         return app.db()?.workspace(id);
     }
-    let use_codex_cli = app.db()?.use_codex_cli()?;
-    let auth = if use_codex_cli {
+    let auth = if let Some(base) = std::env::var_os(auth::SUMMARY_BASE_URL) {
+        remote::summary_proxy(
+            base.to_str().ok_or("Invalid summary API base URL.")?,
+            remote::summary_model(),
+        )?
+    } else if app.db()?.use_codex_cli()? {
         codex::check_login().await?;
         auth::SummaryAuth::CodexCli
     } else {
