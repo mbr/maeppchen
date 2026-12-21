@@ -40,7 +40,9 @@ fn is_commit(sha: &str) -> bool {
 }
 
 fn git(directory: &Path) -> Command {
-    let binary = if cfg!(all(target_os = "macos", not(test))) {
+    let binary = if let Some(path) = option_env!("MAEPPCHEN_GIT") {
+        PathBuf::from(path)
+    } else if cfg!(all(target_os = "macos", not(test))) {
         PathBuf::from("/usr/bin/git")
     } else {
         // Resolve Git before clearing PATH. Never search the PR cache for tools.

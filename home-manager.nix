@@ -8,6 +8,7 @@ self:
 let
   cfg = config.programs.maeppchen;
   platform = pkgs.stdenv.hostPlatform;
+  packages = self.packages.${platform.system};
   inherit (lib.importJSON ./src-tauri/tauri.conf.json) identifier;
   configDir =
     if platform.isDarwin then
@@ -19,10 +20,13 @@ in
   options.programs.maeppchen = {
     enable = lib.mkEnableOption "Maeppchen offline pull request review";
 
+    enableRust = lib.mkEnableOption "bundling Rust tools with the default Maeppchen package on macOS";
+
     package = lib.mkOption {
       type = lib.types.package;
-      default = self.packages.${platform.system}.default;
-      defaultText = lib.literalExpression "inputs.maeppchen.packages.\${pkgs.stdenv.hostPlatform.system}.default";
+      default =
+        if cfg.enableRust && platform.isDarwin then packages.maeppchen-with-rust else packages.default;
+      defaultText = lib.literalExpression "if enableRust then packages.maeppchen-with-rust else packages.default";
       description = "The Maeppchen package to install.";
     };
 
@@ -71,6 +75,10 @@ in
 
   config = lib.mkIf cfg.enable {
     assertions = [
+      {
+        assertion = !cfg.enableRust || platform.isDarwin;
+        message = "programs.maeppchen.enableRust requires the macOS sandbox.";
+      }
       {
         assertion = cfg.openai == null || cfg.openai.apiKey == "" || cfg.openai.apiKeyFile == null;
         message = "Set only one of programs.maeppchen.openai.apiKey and apiKeyFile.";

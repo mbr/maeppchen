@@ -10,6 +10,8 @@ This fork of [ystade/maeppchen](https://github.com/ystade/maeppchen) uses the sa
 
 On Linux or macOS (x86-64 or ARM64), run `nix run github:mbr/maeppchen`. To build from a checkout, use `nix build`. The default package provides `bin/maeppchen` and a Linux desktop entry or a macOS app under `Applications/`. It is also available as `packages.${system}.maeppchen`.
 
+The Nix package supplies Git and GitHub CLI without relying on your shell's `PATH`. On macOS, use `nix build .#maeppchen-with-rust` to include Cargo, `rustc` and `rust-analyzer` for Rust hints and dependency downloads. Neither package includes Codex CLI.
+
 ### Home Manager
 
 Add `inputs.maeppchen.url = "github:mbr/maeppchen";` to your flake and import the module in your Home Manager configuration:
@@ -29,7 +31,9 @@ Add `inputs.maeppchen.url = "github:mbr/maeppchen";` to your flake and import th
 }
 ```
 
-Pass `inputs` via `extraSpecialArgs` if your module does not already receive it. Omit `openai` to keep using the provider selected in the app. For a compatible server, set `baseUrl` without `/chat/completions` and choose a model. For a keyless server, omit both key options. `apiKey` defaults to `""`, so the app sends no authorization header.
+Pass `inputs` via `extraSpecialArgs` if your module does not already receive it. On macOS, set `programs.maeppchen.enableRust = true;` to bundle the optional Rust tools. This defaults to `false`.
+
+Omit `openai` to keep using the provider selected in the app. For a compatible server, set `baseUrl` without `/chat/completions` and choose a model. For a keyless server, omit both key options. `apiKey` defaults to `""`, so the app sends no authorization header.
 
 Use `apiKeyFile` with an absolute string path to a file outside the Nix store containing just the bearer token. The app reads it each time you generate a summary. Alternatively, set `apiKey` directly. **This stores the plaintext key in the Nix store and in the app's `summary.json`.** Do not set both options.
 

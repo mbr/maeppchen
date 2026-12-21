@@ -24,16 +24,35 @@
       ];
       project = eachSystem (
         system:
+        {
+          withRust ? false,
+        }:
         let
           pkgs = nixpkgs.legacyPackages.${system};
           inherit (pkgs.stdenv.hostPlatform) isLinux isDarwin;
           craneLib = crane.mkLib pkgs;
           config = lib.importJSON ./src-tauri/tauri.conf.json;
-          linuxTools = lib.optionals isLinux [
-            pkgs.git
+          # The sandbox resolves Cargo symlinks and expects rustc beside the executable.
+          rustTools =
+            pkgs.runCommand "maeppchen-rust-tools"
+              {
+                nativeBuildInputs = [ pkgs.makeBinaryWrapper ];
+              }
+              ''
+                makeBinaryWrapper ${lib.getExe pkgs.cargo} "$out/bin/cargo"
+                ln -s ${lib.getExe pkgs.rustc} "$out/bin/rustc"
+              '';
+          tools = [
+            pkgs.gitMinimal
             pkgs.gh
-            pkgs.xdg-utils
-          ];
+          ]
+          ++ lib.optionals isLinux [ pkgs.xdg-utils ];
+          runtimeTools =
+            tools
+            ++ lib.optionals withRust [
+              rustTools
+              pkgs.rust-analyzer
+            ];
           common = {
             src = ./src-tauri;
             strictDeps = true;
@@ -78,7 +97,8 @@
             common
             // {
               inherit cargoArtifacts;
-              nativeCheckInputs = [ pkgs.git ];
+              nativeCheckInputs = [ pkgs.gitMinimal ];
+              MAEPPCHEN_GIT = lib.getExe pkgs.gitMinimal;
               # The integration tests serve mock GitHub responses on loopback.
               __darwinAllowLocalNetworking = isDarwin;
               postUnpack = ''
@@ -88,6 +108,7 @@
           );
         in
         {
+          inherit isDarwin;
           # Keep the desktop hooks out of Cargo's `PKG_CONFIG_PATH` so that
           # the GTK crates built by `buildDepsOnly` can be reused.
           package = pkgs.stdenv.mkDerivation {
@@ -100,7 +121,10 @@
                 pkgs.copyDesktopItems
                 pkgs.imagemagick
               ]
-              ++ lib.optionals isDarwin [ pkgs.rcodesign ];
+              ++ lib.optionals isDarwin [
+                pkgs.makeBinaryWrapper
+                pkgs.rcodesign
+              ];
             desktopItems = lib.optionals isLinux [ desktop ];
             installPhase = ''
               runHook preInstall
@@ -113,6 +137,7 @@
                   app="$out/Applications/${config.productName}.app/Contents"
                   mkdir -p "$app/MacOS" "$app/Resources"
                   mv "$out/bin/maeppchen" "$app/MacOS/"
+                  wrapProgram "$app/MacOS/maeppchen" --prefix PATH : ${lib.makeBinPath runtimeTools}
                   ln -s "$app/MacOS/maeppchen" "$out/bin/maeppchen"
                   cp ${infoPlist} "$app/Info.plist"
                   cp ${./src-tauri/icons/maeppchen.icns} "$app/Resources/maeppchen.icns"
@@ -124,7 +149,7 @@
                   magick ${./src-tauri/icons/maeppchen.png} -resize 512x512 -strip "$icons/maeppchen.png"
                 '';
             preFixup = lib.optionalString isLinux ''
-              appendToVar gappsWrapperArgs --prefix PATH : ${lib.makeBinPath linuxTools}
+              appendToVar gappsWrapperArgs --prefix PATH : ${lib.makeBinPath runtimeTools}
             '';
             postFixup = lib.optionalString isDarwin ''
               rcodesign sign "$out/Applications/${config.productName}.app"
@@ -138,7 +163,7 @@
             inherit (common) buildInputs;
             nativeBuildInputs =
               common.nativeBuildInputs
-              ++ linuxTools
+              ++ tools
               ++ (with pkgs; [
                 cargo
                 rustc
@@ -154,12 +179,21 @@
     {
       homeManagerModules.default = import ./home-manager.nix self;
       homeModules.default = self.homeManagerModules.default;
-      packages = eachSystem (system: {
-        default = project.${system}.package;
-        maeppchen = project.${system}.package;
-      });
+      packages = eachSystem (
+        system:
+        let
+          base = project.${system} { };
+        in
+        {
+          default = base.package;
+          maeppchen = base.package;
+        }
+        // lib.optionalAttrs base.isDarwin {
+          maeppchen-with-rust = (project.${system} { withRust = true; }).package;
+        }
+      );
       devShells = eachSystem (system: {
-        default = project.${system}.shell;
+        default = (project.${system} { }).shell;
       });
     };
 }
