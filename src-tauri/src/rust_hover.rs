@@ -342,6 +342,7 @@ struct Server {
 
 impl Server {
     async fn start(root: &Path) -> Result<Self> {
+        crate::rust_source::require_sandbox()?;
         let mut search: Vec<_> = std::env::var_os("PATH")
             .as_deref()
             .map(std::env::split_paths)
@@ -643,6 +644,7 @@ mod tests {
         .is_none());
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     #[ignore = "requires a locally installed rust-analyzer"]
     fn gets_type_information_from_rust_analyzer() {

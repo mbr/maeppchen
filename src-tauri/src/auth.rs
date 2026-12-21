@@ -179,6 +179,8 @@ struct ProfileView {
 
 #[derive(Serialize)]
 pub struct Settings {
+    /// Whether Keychain sign-in and sandboxed Rust analysis are supported.
+    macos: bool,
     github: bool,
     openai: bool,
     codex_cli: bool,
@@ -231,13 +233,40 @@ fn quiet_record<T: DeserializeOwned>(key: &str) -> Option<T> {
     remote::read_keychain_quiet(key).and_then(|value| serde_json::from_str(&value).ok())
 }
 
-pub fn open_browser(url: &str) -> Result<()> {
-    #[cfg(target_os = "macos")]
-    std::process::Command::new("/usr/bin/open")
+/// Opens a trusted or validated web URL in the desktop browser.
+pub async fn open_browser(url: &str) -> Result<()> {
+    let opener = match std::env::consts::OS {
+        "macos" => "/usr/bin/open",
+        "linux" => "xdg-open",
+        _ => return Err("Opening links is not supported on this platform.".into()),
+    };
+    let status = tokio::process::Command::new(opener)
         .arg(url)
-        .spawn()
-        .map_err(|_| "Could not open your browser.".to_owned())?;
+        .stdin(std::process::Stdio::null())
+        .status()
+        .await
+        .map_err(|error| format!("Could not start {opener}: {error}"))?;
+    if !status.success() {
+        return Err(format!("{opener} could not open your browser ({status})."));
+    }
     Ok(())
+}
+
+/// Rejects sign-in before requesting tokens we cannot store securely.
+fn require_browser_login(provider: Provider) -> Result<()> {
+    if cfg!(target_os = "macos") {
+        return Ok(());
+    }
+    match provider {
+        Provider::Github => Err(
+            "GitHub App sign-in requires macOS Keychain. Use GitHub CLI or GITHUB_TOKEN instead."
+                .into(),
+        ),
+        Provider::Chatgpt => Err(
+            "ChatGPT sign-in requires macOS Keychain. Use Codex CLI or OPENAI_API_KEY instead."
+                .into(),
+        ),
+    }
 }
 
 impl Auth {
@@ -348,6 +377,7 @@ impl Auth {
             .iter()
             .any(|profile| Some(&profile.id) == chat_active.as_ref() && profile.connected);
         Ok(Settings {
+            macos: cfg!(target_os = "macos"),
             github: cli.is_some()
                 || github.is_some_and(|s| s.connected)
                 || accounts.github_key
@@ -387,6 +417,7 @@ impl Auth {
     }
 
     pub async fn configure_github(&self, client_id: &str) -> Result<()> {
+        require_browser_login(Provider::Github)?;
         let client_id = client_id.trim();
         if !valid_client_id(client_id) {
             return Err("Enter the Client ID from your GitHub App settings.".into());
@@ -401,16 +432,23 @@ impl Auth {
         Ok(())
     }
 
-    pub fn open_github_setup(&self) -> Result<()> {
-        open_browser(GH_SETUP)
+    pub async fn open_github_setup(&self) -> Result<()> {
+        open_browser(GH_SETUP).await
     }
 
-    pub fn open_github_device(&self) -> Result<()> {
-        let login = self.github.login.lock().unwrap();
-        if login.progress.code.is_none() {
+    pub async fn open_github_device(&self) -> Result<()> {
+        if self
+            .github
+            .login
+            .lock()
+            .expect("GitHub login")
+            .progress
+            .code
+            .is_none()
+        {
             return Err("Start GitHub sign-in before opening the verification page.".into());
         }
-        open_browser(GH_VERIFY)
+        open_browser(GH_VERIFY).await
     }
 
     pub fn cancel(&self, provider: Provider) {
@@ -427,6 +465,7 @@ impl Auth {
         provider: Provider,
         profile: Option<String>,
     ) -> Result<()> {
+        require_browser_login(provider)?;
         let connection = self.connection(provider);
         let id = Uuid::new_v4();
         let (sender, receiver) = oneshot::channel();
@@ -607,7 +646,7 @@ impl Auth {
             }
         };
         let request = ChatLogin::listen(&host, returning).await?;
-        open_browser(request.url.as_str())?;
+        open_browser(request.url.as_str()).await?;
         let (authorization, redirect, verifier, nonce) = request
             .receive(returning.map(|p| p.client_id.as_str()))
             .await?;
@@ -811,6 +850,7 @@ impl Auth {
 
 async fn github_cli_token(login: Option<&str>) -> Result<String> {
     // Finder-launched apps may not inherit the Homebrew or MacPorts shell PATH.
+    #[cfg(target_os = "macos")]
     let executable = [
         "/opt/homebrew/bin/gh",
         "/usr/local/bin/gh",
@@ -819,6 +859,8 @@ async fn github_cli_token(login: Option<&str>) -> Result<String> {
     .into_iter()
     .find(|path| std::path::Path::new(path).is_file())
     .unwrap_or("gh");
+    #[cfg(not(target_os = "macos"))]
+    let executable = "gh";
     let mut command = tokio::process::Command::new(executable);
     command
         .args(["auth", "token", "--hostname", "github.com"])
@@ -832,7 +874,7 @@ async fn github_cli_token(login: Option<&str>) -> Result<String> {
     }
     let output = timeout(Duration::from_secs(20), command.output())
         .await
-        .map_err(|_| "GitHub CLI took too long. Check its login in Terminal.")?
+        .map_err(|_| "GitHub CLI took too long. Check its login with gh auth status.")?
         .map_err(|error| {
             if error.kind() == std::io::ErrorKind::NotFound {
                 "Install GitHub CLI (gh) to use this connection.".to_owned()
@@ -852,7 +894,7 @@ async fn github_cli_token(login: Option<&str>) -> Result<String> {
     }
     Err(match login {
         Some(login) => format!("GitHub CLI is no longer signed in as @{login}. Run gh auth login, then reconnect in Mäppchen."),
-        None => "Run gh auth login --hostname github.com in Terminal, then choose Use GitHub CLI again.".into(),
+        None => "Run gh auth login --hostname github.com in a terminal, then choose Use GitHub CLI again.".into(),
     })
 }
 

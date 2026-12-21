@@ -11,6 +11,7 @@ use crate::model::{
 };
 use crate::store::Result;
 
+#[cfg(target_os = "macos")]
 const KEYCHAIN_SERVICE: &str = "io.github.ystade.maeppchen";
 
 pub fn env_credential(environment: &str) -> Option<String> {
@@ -45,8 +46,11 @@ pub fn read_keychain_quiet(account: &str) -> Option<String> {
                 _ => None,
             });
     }
-    #[allow(unreachable_code)]
-    None
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = account;
+        None
+    }
 }
 
 pub fn read_keychain(account: &str) -> Result<Option<String>> {
@@ -61,8 +65,11 @@ pub fn read_keychain(account: &str) -> Result<Option<String>> {
             Err(error) => Err(format!("Could not read an entry from Keychain: {error}")),
         };
     }
-    #[allow(unreachable_code)]
-    Ok(None)
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = account;
+        Ok(None)
+    }
 }
 
 pub fn set_credential(account: &str, value: &str) -> Result<()> {
@@ -87,8 +94,11 @@ pub fn set_credential(account: &str, value: &str) -> Result<()> {
         )
         .map_err(|error| format!("Could not save credential in Keychain: {error}"));
     }
-    #[allow(unreachable_code)]
-    Err("Credential settings require macOS. Use the environment variables to run elsewhere.".into())
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (account, value);
+        Err("Saving or removing credentials requires macOS Keychain. Manage environment variables outside the app.".into())
+    }
 }
 
 pub fn client() -> reqwest::Result<Client> {

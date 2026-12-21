@@ -11,7 +11,7 @@ import { installMentionSuggestions } from './mentions.js';
 const native = globalThis.__TAURI__?.core;
 const commentMarkdown = globalThis.markdownit({ html: false, breaks: true }).disable('image');
 const invoke = (command, args) => native ? native.invoke(command, args)
-  : Promise.reject(new Error('Open Mäppchen from the macOS app to access local reviews.'));
+  : Promise.reject(new Error('Open the desktop app to access local reviews.'));
 const find = id => document.getElementById(id);
 const screen = find('screen');
 const commentPoints = new WeakMap();
@@ -375,7 +375,7 @@ function libraryCacheIcons(item) {
   tooltip.append(el('strong', '', item.incomplete_diff ? 'Available offline · partial diff' : 'Available offline'),
     el('span', '', item.summary_cached ? 'AI outline cached' : 'AI outline not cached'),
     el('span', '', item.threads_cached ? 'Review threads cached' : 'Current review threads not cached'));
-  if (item.rust) {
+  if (item.rust && state.settings?.macos) {
     tooltip.append(el('span', '', {
       dependencies: 'Rust dependencies cached',
       source: 'Rust source cached',
@@ -451,10 +451,11 @@ function pullUrl(workspace = state.current) {
   return `https://github.com/${owner}/${repo}/pull/${number}`;
 }
 
-async function openUrl(url) {
+async function openUrl(url, command = 'open_github') {
   try {
-    await invoke('open_github', { url });
+    await invoke(command, { url });
   } catch (error) {
+    announce(message(error));
     state.banner = { text: message(error), tone: 'error' };
     render(true);
   }
@@ -1200,7 +1201,7 @@ function renderMarkdown(body, original = null) {
     const open = event => {
       event.preventDefault();
       if (event.type === 'auxclick' && event.button !== 1) return;
-      void invoke('open_markdown_link', { url: url.href }).catch(error => announce(message(error)));
+      void openUrl(url.href, 'open_markdown_link');
     };
     link.addEventListener('click', open);
     link.addEventListener('auxclick', open);
@@ -1850,7 +1851,7 @@ function diffView(workspace) {
   next.title = '⌥↓ Next unviewed · ⌥⇧↓ Mark viewed and advance · ⌥→ Next draft or unresolved thread';
   if (files.length > 1) nav.append(previous, next);
   const search = button('Find', 'small-button', () => diffSearch.open());
-  search.title = 'Find in diff (⌘F)';
+  search.title = state.settings?.macos ? 'Find in diff (⌘F)' : 'Find in diff (Ctrl+F)';
   search.setAttribute('aria-label', 'Open diff search');
   nav.append(search, modes);
   bar.append(title, nav);
@@ -3017,6 +3018,7 @@ async function refreshLibraryStatus() {
 }
 
 function prepareRustHints(workspace, allowDownload) {
+  if (!allowDownload && state.settings?.macos === false) return;
   if (!workspace.snapshot.files.some(file => file.path.endsWith('.rs') && file.status !== 'removed')) return;
   const previous = state.rustStatus.get(workspace.id);
   if (previous?.pending) {
@@ -3047,8 +3049,10 @@ function extraCheckbox(key, selected, disabled, onChange) {
   const label = el('label', 'check-label extra-check');
   const input = el('input');
   input.type = 'checkbox';
+  const unsupported = key === 'rust' && state.settings?.macos === false;
+  if (unsupported) selected.delete(key);
   input.checked = selected.has(key);
-  input.disabled = disabled;
+  input.disabled = disabled || unsupported;
   input.addEventListener('change', () => {
     if (input.checked) selected.add(key);
     else selected.delete(key);
@@ -3056,7 +3060,8 @@ function extraCheckbox(key, selected, disabled, onChange) {
   });
   const text = key === 'outline' ? 'Generate AI outline and file teasers' : extraLabels[key];
   const copy = el('span', 'extra-check-copy');
-  copy.append(el('span', 'extra-check-title', text), ' ', el('span', 'extra-check-description', extraDescriptions[key]));
+  const description = unsupported ? 'Requires the macOS sandbox.' : extraDescriptions[key];
+  copy.append(el('span', 'extra-check-title', text), ' ', el('span', 'extra-check-description', description));
   label.append(input, copy);
   return label;
 }
@@ -3196,7 +3201,9 @@ function drawOfflineReadiness(panel) {
     : { ready: 'Cached for this revision', stale: 'Cached for an earlier revision', missing: 'Not downloaded' }[report.threads],
     threadsReady && !missingResolution);
   row('mentions', report.mentions_cached ? 'Saved for offline use' : 'Not downloaded', report.mentions_cached);
-  if (report.rust !== 'none') row('rust', {
+  if (report.rust !== 'none' && state.settings?.macos === false) {
+    row('rust', 'Requires the macOS sandbox', true);
+  } else if (report.rust !== 'none') row('rust', {
     dependencies: 'Source and dependencies cached',
     source: 'Source cached',
     missing: 'Not downloaded',
@@ -3241,13 +3248,20 @@ function drawSettings() {
   if (!settings) return;
   const github = settings.github_login;
   const chatgpt = settings.chatgpt_login;
-  const hasClient = Boolean(settings.github_client_id);
-  find('github-state').textContent = settings.github_cli
-    ? `Using GitHub CLI as @${settings.github_account}`
-    : settings.github_account
-      ? (settings.github ? `Signed in as @${settings.github_account}` : `Reconnect @${settings.github_account}`)
-      : settings.github ? 'Using an existing GitHub credential.'
-        : 'Use your GitHub CLI login to access repositories and publish comments.';
+  find('github-setup').hidden = !settings.macos;
+  const hasClient = settings.macos && Boolean(settings.github_client_id);
+  const githubState = find('github-state');
+  if (settings.github_cli) {
+    githubState.textContent = `Using GitHub CLI as @${settings.github_account}`;
+  } else if (!settings.macos) {
+    githubState.textContent = settings.github ? 'Using GITHUB_TOKEN.'
+      : 'Run gh auth login --hostname github.com in a terminal, then choose Use GitHub CLI. You can also set GITHUB_TOKEN.';
+  } else if (settings.github_account) {
+    githubState.textContent = settings.github ? `Signed in as @${settings.github_account}` : `Reconnect @${settings.github_account}`;
+  } else {
+    githubState.textContent = settings.github ? 'Using an existing GitHub credential.'
+      : 'Use your GitHub CLI login to access repositories and publish comments.';
+  }
   find('github-login-status').textContent = loginStatus(github, 'Waiting for GitHub authorization…');
   find('github-code').value = github?.code || '';
   find('github-device').hidden = !github?.code;
@@ -3265,7 +3279,7 @@ function drawSettings() {
       githubActions.append(button(settings.github_managed && settings.github ? 'Reconnect GitHub App' : 'Sign in with GitHub',
         'small-button', () => authAction('start_login', { provider: 'github' })));
     }
-    if (settings.github) {
+    if (settings.github_cli || (settings.macos && settings.github)) {
       githubActions.append(button(settings.github_cli ? 'Disconnect CLI' : 'Sign out', 'small-button',
         () => authAction('disconnect_account', { provider: 'github' })));
     }
@@ -3276,12 +3290,20 @@ function drawSettings() {
   find('codex-state').textContent = useCodex
     ? 'Selected for AI outlines and file teasers. Mäppchen uses the CLI’s existing ChatGPT session.'
     : 'Use the ChatGPT login already connected to Codex CLI for summaries.';
-  const codexAction = button(useCodex ? 'Switch to ChatGPT or API key' : 'Use Codex CLI',
+  const switchLabel = settings.macos ? 'Switch to ChatGPT or API key' : 'Switch to API key';
+  const codexAction = button(useCodex ? switchLabel : 'Use Codex CLI',
     useCodex ? 'small-button' : 'primary', () => authAction('set_codex_cli', { enabled: !useCodex }));
   codexAction.disabled = settingsBusy;
   find('codex-actions').replaceChildren(codexAction);
   find('chatgpt-panel').hidden = useCodex;
 
+  if (!settings.macos) {
+    find('chatgpt-heading').textContent = 'OpenAI API';
+    find('chatgpt-state').textContent = settings.openai
+      ? 'Using OPENAI_API_KEY.'
+      : 'Set OPENAI_API_KEY when launching the app to use an OpenAI API key.';
+    return;
+  }
   const profiles = settings.chatgpt_profiles || [];
   const current = profiles.find(profile => profile.id === settings.chatgpt_active);
   find('chatgpt-state').textContent = current

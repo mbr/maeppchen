@@ -145,7 +145,16 @@ pub fn cached_source(root: &Path, path: &str) -> Option<String> {
     (text.len() as u64 <= MAX_FILE).then_some(text)
 }
 
+/// Rejects analysis of untrusted PRs on platforms without a sandbox profile.
+pub fn require_sandbox() -> Result<()> {
+    if !cfg!(target_os = "macos") {
+        return Err("Rust hints and dependency downloads require the macOS sandbox.".into());
+    }
+    Ok(())
+}
+
 pub async fn prepare_dependencies(root: &Path) -> Result<()> {
+    require_sandbox()?;
     if root.join(CARGO_PROJECT).is_file() || !root.join("Cargo.toml").is_file() {
         return Ok(());
     }

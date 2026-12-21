@@ -1,12 +1,20 @@
 # Mäppchen
 
-Mäppchen is a macOS app for reviewing GitHub pull requests offline. Download a PR while connected, read and annotate it on the go, then publish your saved feedback to GitHub when you reconnect.
+Mäppchen is a macOS and Linux app for reviewing GitHub pull requests offline. Download a PR while connected, read and annotate it on the go, then publish your saved feedback to GitHub when you reconnect.
 
-[Download Mäppchen for macOS](https://github.com/ystade/maeppchen/releases/latest/download/Maeppchen-macOS-universal.dmg) · [View releases](https://github.com/ystade/maeppchen/releases) · [View macOS CI](https://github.com/ystade/maeppchen/actions/workflows/macos.yml)
+This fork of [ystade/maeppchen](https://github.com/ystade/maeppchen) uses the same application ID and review library as upstream. Set `MAEPPCHEN_DATA_DIR` to an empty directory to try it with separate review data.
 
 ## Install
 
-1. Download `Maeppchen-macOS-universal.dmg`. The universal build supports Apple silicon and Intel Macs.
+### Linux
+
+Install the [Tauri Linux prerequisites](https://v2.tauri.app/start/prerequisites/), Git and `xdg-utils`. Run `npm ci` and `npm run dev` in a checkout. For private PRs and publishing, use GitHub CLI or `GITHUB_TOKEN`. Browser-based sign-in requires macOS Keychain. Rust hints and definition lookup require the macOS sandbox.
+
+Use `Ctrl` instead of `Command` for search and `Alt` instead of `Option` for navigation. The review library lives in `$XDG_DATA_HOME/io.github.ystade.maeppchen` (by default `~/.local/share/io.github.ystade.maeppchen`).
+
+### macOS
+
+1. For the original macOS version, download `Maeppchen-macOS-universal.dmg` from [upstream releases](https://github.com/ystade/maeppchen/releases). The universal build supports Apple silicon and Intel Macs.
 2. Open the disk image and drag **Mäppchen** to **Applications**.
 3. Open **Mäppchen** from **Applications**. GitHub builds use an ad-hoc signature and are shipped without Apple notarization. If macOS blocks the app and you trust the download, follow Apple’s instructions for opening it from **System Settings → Privacy & Security**. [Apple’s guide to opening apps safely](https://support.apple.com/en-us/102445)
 
@@ -40,7 +48,7 @@ Mäppchen attempts to recover missing text patches from GitHub’s full PR diff.
 
 - Choose **Full PR** to review the changes against the PR’s base. Use this view to mark files **Viewed** or leave a file-wide comment.
 - Choose **Since my last review** to compare against the most recent earlier downloaded revision you marked done or published.
-- Choose a **Base commit** or a **Base commit** and **End commit** to compare specific revisions. You can enter a base SHA when it isn’t listed. Mäppchen saves comparisons opened online individually. With **PR commit history** downloaded, comparisons within the saved history work offline. Git from the macOS command line tools and GitHub **Contents** read access are required for fetching private history.
+- Choose a **Base commit** or a **Base commit** and **End commit** to compare specific revisions. You can enter a base SHA when it isn’t listed. Mäppchen saves comparisons opened online individually. With **PR commit history** downloaded, comparisons within the saved history work offline. Git and GitHub **Contents** read access are required for fetching private history.
 - You can comment in a comparison when Mäppchen can map the selected lines back to the **Full PR** diff. Use **Full PR** for feedback that needs a different anchor.
 
 ### Draft and publish feedback
@@ -97,7 +105,7 @@ Install Xcode Command Line Tools, [Rust via rustup](https://rustup.rs/), and [No
 
 ```sh
 xcode-select --install
-git clone https://github.com/ystade/maeppchen.git
+git clone https://github.com/mbr/maeppchen.git
 cd maeppchen
 npm ci
 npm run dev
@@ -124,7 +132,7 @@ The frontend is plain JavaScript and CSS in `frontend/`. The Tauri commands, Git
 
 ## CI and releases
 
-The [macOS CI workflow](.github/workflows/macos.yml) runs on PRs and pushes to `main`. It runs the frontend and Rust tests, builds the universal DMG, and verifies the app signature, binary architectures, and disk image. Each successful run offers **Maeppchen-macOS-universal** under **Artifacts**. A matching version tag such as `v0.2.0` also publishes the DMG in [GitHub Releases](https://github.com/ystade/maeppchen/releases).
+GitHub Actions is disabled in this fork. Upstream, the [macOS CI workflow](.github/workflows/macos.yml) runs on PRs and pushes to `main`. It runs the frontend and Rust tests, builds the universal DMG, and verifies the app signature, binary architectures, and disk image. Each successful run offers **Maeppchen-macOS-universal** under **Artifacts**. A matching version tag such as `v0.2.0` also publishes the DMG in [GitHub Releases](https://github.com/ystade/maeppchen/releases).
 
 For a new release, update the version in `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`, and `src-tauri/tauri.conf.json`. Commit the version update, then push a matching `v` tag.
 

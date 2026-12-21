@@ -100,6 +100,7 @@ async fn configure_github(app: State<'_, App>, client_id: String) -> Result<()> 
 
 #[tauri::command]
 async fn prepare_rust_hover(app: State<'_, App>, id: i64, allow_download: bool) -> Result<bool> {
+    rust_source::require_sandbox()?;
     let _guard = app.rust_prepare.lock().await;
     let snapshot = app.db()?.workspace(id)?.snapshot;
     let changed = snapshot
@@ -140,6 +141,7 @@ async fn prepare_rust_hover(app: State<'_, App>, id: i64, allow_download: bool) 
 
 #[tauri::command]
 async fn prepare_rust_dependencies(app: State<'_, App>, id: i64) -> Result<()> {
+    rust_source::require_sandbox()?;
     let _guard = app.rust_prepare.lock().await;
     let snapshot = app.db()?.workspace(id)?.snapshot;
     let root = rust_source::cache_path(&app.rust_cache, &snapshot)?;
@@ -157,6 +159,7 @@ async fn prepare_rust_dependencies(app: State<'_, App>, id: i64) -> Result<()> {
 }
 
 async fn cached_rust_root(app: State<'_, App>, id: i64) -> Result<Option<std::path::PathBuf>> {
+    rust_source::require_sandbox()?;
     let snapshot = local_storage(app.clone(), move |store| store.snapshot(id)).await?;
     let root = rust_source::cache_path(&app.rust_cache, &snapshot)?;
     if !root.join(rust_source::PROJECT).is_file() {
@@ -215,13 +218,13 @@ async fn rust_definition_source(app: State<'_, App>, id: i64, path: String) -> R
 }
 
 #[tauri::command]
-fn open_github_setup(app: State<'_, App>) -> Result<()> {
-    app.auth.open_github_setup()
+async fn open_github_setup(app: State<'_, App>) -> Result<()> {
+    app.auth.open_github_setup().await
 }
 
 #[tauri::command]
-fn open_github_device(app: State<'_, App>) -> Result<()> {
-    app.auth.open_github_device()
+async fn open_github_device(app: State<'_, App>) -> Result<()> {
+    app.auth.open_github_device().await
 }
 
 #[tauri::command]
@@ -1466,13 +1469,13 @@ async fn unlock_drafts(app: State<'_, App>, id: i64) -> Result<PublishResult> {
 }
 
 #[tauri::command]
-fn open_github(url: String) -> Result<()> {
+async fn open_github(url: String) -> Result<()> {
     Pull::parse(&url)?;
-    open_markdown_link(url)
+    open_markdown_link(url).await
 }
 
 #[tauri::command]
-fn open_markdown_link(url: String) -> Result<()> {
+async fn open_markdown_link(url: String) -> Result<()> {
     let url = reqwest::Url::parse(&url).map_err(|_| "Invalid link.")?;
     if !matches!(url.scheme(), "https" | "http")
         || url.host().is_none()
@@ -1481,12 +1484,7 @@ fn open_markdown_link(url: String) -> Result<()> {
     {
         return Err("Only HTTP and HTTPS links can be opened.".into());
     }
-    #[cfg(target_os = "macos")]
-    std::process::Command::new("/usr/bin/open")
-        .arg(url.as_str())
-        .spawn()
-        .map_err(|_| "Could not open the link in your browser.".to_owned())?;
-    Ok(())
+    auth::open_browser(url.as_str()).await
 }
 
 fn main() {

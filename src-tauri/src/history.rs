@@ -40,10 +40,15 @@ fn is_commit(sha: &str) -> bool {
 }
 
 fn git(directory: &Path) -> Command {
-    let binary = if cfg!(target_os = "macos") {
-        "/usr/bin/git"
+    let binary = if cfg!(all(target_os = "macos", not(test))) {
+        PathBuf::from("/usr/bin/git")
     } else {
-        "git"
+        // Resolve Git before clearing PATH. Never search the PR cache for tools.
+        std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+            .filter(|dir| dir.is_absolute())
+            .map(|dir| dir.join("git"))
+            .find(|path| path.is_file())
+            .unwrap_or_else(|| PathBuf::from("git"))
     };
     let mut command = Command::new(binary);
     command
@@ -90,7 +95,11 @@ async fn fetch(path: &Path, url: &str, commits: &[String], token: Option<&str>) 
         .status()
         .await
         .map_err(|_| {
-            "Could not start Git. Install the macOS Command Line Tools to download PR history."
+            if cfg!(target_os = "macos") {
+                "Could not start Git. Install the macOS Command Line Tools to download PR history."
+            } else {
+                "Could not start Git. Install Git and make sure it is on PATH to download PR history."
+            }
         })?
         .success()
     {
