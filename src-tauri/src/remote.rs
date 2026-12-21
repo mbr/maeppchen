@@ -1103,16 +1103,38 @@ struct Message {
     content: Option<String>,
 }
 
-async fn ask_with_key(
-    client: &Client,
-    key: &str,
+/// Returns the model for Chat Completions, including compatible proxies.
+pub fn summary_model() -> String {
+    std::env::var("MAEPPCHEN_OPENAI_MODEL").unwrap_or_else(|_| "gpt-4.1-mini".into())
+}
+
+/// Validates an explicit override before sending any PR data.
+pub fn summary_proxy(base: &str, model: String) -> Result<SummaryAuth> {
+    let mut url = reqwest::Url::parse(base).map_err(|_| "Invalid summary API base URL.")?;
+    if !matches!(url.scheme(), "https" | "http")
+        || url.host().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err("Use an HTTP(S) base URL without credentials, query or fragment.".into());
+    }
+    url.path_segments_mut()
+        .map_err(|_| "Invalid summary API base URL.")?
+        .pop_if_empty()
+        .extend(["chat", "completions"]);
+    Ok(SummaryAuth::Proxy(url, model))
+}
+
+/// Uses the same JSON response contract for OpenAI and compatible proxies.
+async fn chat_completion(
+    request: RequestBuilder,
+    model: &str,
     instruction: &str,
     input: serde_json::Value,
 ) -> Result<String> {
-    let model = std::env::var("MAEPPCHEN_OPENAI_MODEL").unwrap_or_else(|_| "gpt-4.1-mini".into());
-    let response = client
-        .post("https://api.openai.com/v1/chat/completions")
-        .bearer_auth(key)
+    let response = request
         .json(&json!({
             "model": model,
             "response_format": {"type": "json_object"},
@@ -1123,23 +1145,23 @@ async fn ask_with_key(
         }))
         .send()
         .await
-        .map_err(|_| "Couldn't reach OpenAI. Check your connection.".to_owned())?;
+        .map_err(|_| "Couldn't reach the summary provider. Check your connection.".to_owned())?;
     let status = response.status();
     if !status.is_success() {
         return Err(format!(
-            "OpenAI returned {status}. Check the API key, billing, and model access."
+            "Summary provider returned {status}. Check the endpoint, model and access."
         ));
     }
     let response: ChatResponse = response
         .json()
         .await
-        .map_err(|_| "OpenAI returned an unreadable response.".to_owned())?;
+        .map_err(|_| "Summary provider returned an unreadable response.".to_owned())?;
     response
         .choices
         .into_iter()
         .next()
         .and_then(|choice| choice.message.content)
-        .ok_or_else(|| "OpenAI returned no summary.".into())
+        .ok_or_else(|| "Summary provider returned no summary.".into())
 }
 
 pub struct Summarizer<'a> {
@@ -1165,7 +1187,7 @@ impl<'a> Summarizer<'a> {
     pub async fn new(client: &'a Client, auth: SummaryAuth) -> Result<Self> {
         let plan_model = match &auth {
             SummaryAuth::ChatGpt(token) => Some(plan_model(client, token).await?),
-            SummaryAuth::ApiKey(_) | SummaryAuth::CodexCli => None,
+            SummaryAuth::ApiKey(_) | SummaryAuth::CodexCli | SummaryAuth::Proxy(..) => None,
         };
         Ok(Self {
             client,
@@ -1181,7 +1203,16 @@ impl<'a> Summarizer<'a> {
     ) -> Result<T> {
         let content = match &self.auth {
             SummaryAuth::CodexCli => crate::codex::summarize(instruction, input).await?,
-            SummaryAuth::ApiKey(key) => ask_with_key(self.client, key, instruction, input).await?,
+            SummaryAuth::Proxy(url, model) => {
+                chat_completion(self.client.post(url.clone()), model, instruction, input).await?
+            }
+            SummaryAuth::ApiKey(key) => {
+                let request = self
+                    .client
+                    .post("https://api.openai.com/v1/chat/completions")
+                    .bearer_auth(key);
+                chat_completion(request, &summary_model(), instruction, input).await?
+            }
             SummaryAuth::ChatGpt(token) => {
                 let model = self
                     .plan_model
@@ -1198,7 +1229,7 @@ impl<'a> Summarizer<'a> {
             .unwrap_or(trimmed)
             .trim();
         serde_json::from_str(json)
-            .map_err(|_| "OpenAI returned an invalid summary. Try again.".into())
+            .map_err(|_| "Summary provider returned an invalid summary. Try again.".into())
     }
 }
 
@@ -1394,9 +1425,9 @@ pub async fn summarize_files(
                 .filter(|entry| {
                     !entry.teaser.trim().is_empty() && entry.teaser.chars().count() <= 350
                 })
-                .ok_or("OpenAI omitted a file teaser. Try again.")?;
+                .ok_or("Summary provider omitted a file teaser. Try again.")?;
             if entries.next().is_some() {
-                return Err("OpenAI returned duplicate file teasers. Try again.".into());
+                return Err("Summary provider returned duplicate file teasers. Try again.".into());
             }
             Ok((index, first.teaser.trim().to_owned()))
         })
@@ -1429,7 +1460,7 @@ pub async fn summarize_outline(
             .iter()
             .any(|item| item.trim().is_empty() || item.chars().count() > 500)
     {
-        return Err("OpenAI returned an incomplete outline. Try again.".into());
+        return Err("Summary provider returned an incomplete outline. Try again.".into());
     }
     Ok(result
         .outline
@@ -1455,6 +1486,60 @@ mod tests {
     use crate::model::{Anchor, ReviewEvent, Side};
 
     use super::*;
+
+    /// Exercises the complete proxy request, including the absence of credentials.
+    #[test]
+    fn litellm_sends_only_the_selected_model_and_summary_input() -> Result<()> {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("loopback server");
+        let base = format!(
+            "http://{}/proxy/v1/",
+            listener.local_addr().expect("address")
+        );
+        let proxy = summary_proxy(&base, "reviewer".into())?;
+        let server = thread::spawn(move || {
+            let (mut socket, _) = listener.accept().expect("summary request");
+            socket
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .expect("timeout");
+            let mut reader = BufReader::new(&mut socket);
+            let mut headers = reader.by_ref().lines().map(|line| line.expect("header"));
+            assert_eq!(
+                headers.next().as_deref(),
+                Some("POST /proxy/v1/chat/completions HTTP/1.1")
+            );
+            let mut length = None;
+            for line in headers.take_while(|line| !line.is_empty()) {
+                let line = line.to_ascii_lowercase();
+                assert!(!line.starts_with("authorization:"));
+                if let Some(size) = line.strip_prefix("content-length:") {
+                    length = Some(size.trim().parse().expect("body size"));
+                }
+            }
+            let mut body = vec![0; length.expect("content length")];
+            reader.read_exact(&mut body).expect("body");
+            let request: serde_json::Value = serde_json::from_slice(&body).expect("JSON body");
+            assert_eq!(request["model"], "reviewer");
+            assert_eq!(request["response_format"]["type"], "json_object");
+            assert_eq!(request["messages"][0]["content"], "Summarize");
+            let response =
+                json!({"choices":[{"message":{"content":"{\"outline\":[\"Read this\"]}"}}]})
+                    .to_string();
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}",
+                response.len()
+            )
+            .expect("response");
+        });
+        let reply: Outline = tauri::async_runtime::block_on(async {
+            let http = Client::builder().no_proxy().build().expect("test client");
+            let summarizer = Summarizer::new(&http, proxy).await?;
+            summarizer.ask("Summarize", json!({"title":"Test"})).await
+        })?;
+        assert_eq!(reply.outline, ["Read this"]);
+        server.join().expect("mock server");
+        Ok(())
+    }
 
     #[test]
     fn compares_the_pinned_head_and_rejects_a_different_merge_base() {

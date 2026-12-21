@@ -183,6 +183,8 @@ pub struct Settings {
     macos: bool,
     github: bool,
     openai: bool,
+    /// A process-wide endpoint overrides interactive sign-in for summaries.
+    summary_proxy: bool,
     codex_cli: bool,
     github_account: Option<String>,
     github_client_id: Option<String>,
@@ -194,7 +196,12 @@ pub struct Settings {
     chatgpt_profiles: Vec<ProfileView>,
 }
 
+/// Only an app-specific override may redirect PR data away from OpenAI.
+pub const SUMMARY_BASE_URL: &str = "MAEPPCHEN_OPENAI_BASE_URL";
+
 pub enum SummaryAuth {
+    /// Keyless Chat Completions endpoint and model, separate from saved logins.
+    Proxy(Url, String),
     ApiKey(String),
     ChatGpt(String),
     CodexCli,
@@ -376,13 +383,16 @@ impl Auth {
             .chat_profiles
             .iter()
             .any(|profile| Some(&profile.id) == chat_active.as_ref() && profile.connected);
+        let summary_proxy = std::env::var_os(SUMMARY_BASE_URL).is_some();
         Ok(Settings {
             macos: cfg!(target_os = "macos"),
             github: cli.is_some()
                 || github.is_some_and(|s| s.connected)
                 || accounts.github_key
                 || remote::env_credential("GITHUB_TOKEN").is_some(),
-            openai: codex_cli
+            summary_proxy,
+            openai: summary_proxy
+                || codex_cli
                 || chat_ready
                 || accounts.openai_key
                 || remote::env_credential("OPENAI_API_KEY").is_some(),
